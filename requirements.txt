@@ -1,0 +1,2 @@
+# Historical Route 1 feasibility audit
+pyarrow==22.0.0

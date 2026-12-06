@@ -1,0 +1,215 @@
+# TransitPulse — Codex Implementation Plan and Human Checkpoints
+
+**Status (December 6, 2026):** Route 1 approved at H0. H1 authorized the limited live collection pilot. Two short runs are recorded, and the conformal interval math is implemented and tested on synthetic inputs. LightGBM training awaits the H1 readiness review.
+
+**Target:** 4–6 weeks part-time, initially one MBTA bus route, optionally expand to 2–3 if data permits.
+
+**Primary goal:** Public real-time MBTA ETA app with statistically motivated uncertainty and continuously measured real-world reliability.
+
+**Success depends first on historical/live data feasibility.** Do not promise a live ML ETA if the available data cannot support valid as-of features.
+
+## 1. Fixed product scope
+
+### Must-have MVP
+- Pull permitted MBTA route, stop, vehicle, schedule, and relevant prediction/arrival information from official sources.
+- Train a **standalone** LightGBM model predicting remaining seconds to a downstream stop using only as-of inputs.
+- Serve point ETA and an **80% nominal split-conformal interval**, with a model/calibrator version.
+- Provide a public web app with a map, route/stop selector, vehicle positions where available, ETA, interval, and freshness information.
+- Persist every evaluated prediction (or a documented and statistically sound, explicitly approved sampling policy), including prediction time, target arrival, trip/route/direction/stop/service date, feature provenance, model/calibrator versions, and interval bounds.
+- Match predictions to delayed actual stop arrival observations using stable IDs and event-time logic. Distinguish valid, pending, ambiguous, missing, and excluded observations.
+- Dashboard: rolling MAE, empirical interval coverage, mean interval width, matched count, unresolved rate, basic alerts. Include analysis by ETA horizon if sample sizes permit.
+- Weekly training: ingest eligible newly labeled examples; train challenger; fit calibrator on a separate window; evaluate on later data; **promote only when evaluation gates pass**; retain production version otherwise.
+- Automated tests, reproducible runbook, `.env.example`, Docker local development, minimal CI, and a public demo after authorization.
+
+### Two engineering contributions (keep both)
+**C1. Conformal Prediction Reliability Layer**
+- Offline: fit conformal residual quantile on chronologically separated calibration examples (with correct finite-sample quantile convention).
+- Online: transform model ETA into nonnegative lower/upper remaining-time bounds and absolute arrival interval.
+- Validate: point MAE, empirical coverage against nominal 80%, mean width, and coverage by prediction-horizon bins; track calibrator version separately.
+- Claim correctly: standard split conformal's finite-sample marginal guarantee requires exchangeability; transit time series may violate it. Do not imply a per-bus 80% probability guarantee.
+
+**C2. Continuous Prediction Validation Engine**
+- Record prediction-time evidence before ground truth becomes known.
+- Join later observations by service date, trip, direction, stop sequence/target stop, and (if needed) vehicle with careful timestamp semantics.
+- Run idempotent evaluation workers; avoid duplicate evaluation; allow late-arriving corrections with audit trail.
+- Track matched/unmatched/ambiguous/excluded outcomes, measured evaluation lag, MAE, coverage, width, model versions; show evidence for individual records.
+- Alert only with enough observations and a documented rule; avoid spuriously treating correlated repeated predictions as independent.
+- Position it honestly as well-engineered production delayed-label validation, not a newly invented monitoring technique.
+
+### Explicitly out of scope for v1
+Adaptive conformal, automated recalibration, failure-aware model routing, Kafka, Kubernetes, Airflow, distributed microservices, complex drift algorithms, native phone app, multi-agency feeds, weather/traffic integrations, transformer/LSTM training, continuous model-triggered redeployment.
+
+## 2. Architecture and stack
+
+```text
+MBTA live API / schedules / accessible historical bus events
+               |
+      collector + validators
+               |
+      PostgreSQL + Parquet
+        |               |
+  serving features    offline pipeline (weekly via GitHub Actions)
+        |               |-> LightGBM challenger
+  LightGBM model        |-> split-conformal calibrator
+        |               |-> chronological evaluation / gates
+  conformal layer       |-> MLflow + approved artifacts
+        |
+  FastAPI -> Next.js rider map (MapLibre/OSM)
+        |
+  immutable prediction record
+        |
+  delayed actual-arrival observation -> outcome matching worker
+        |
+  evaluation records + rolling aggregates -> engineering dashboard/alerts
+```
+
+Preferred MVP process layout: 1 API process, 1 continuously running collector, 1 periodically running validation worker, PostgreSQL, frontend; weekly training runs separately. Share Python modules where appropriate; **do not build a microservice mesh**.
+
+**Tools:** Python 3.12+; LightGBM, scikit-learn, NumPy, Polars/PyArrow, MLflow; FastAPI, Pydantic, SQLAlchemy, Alembic; PostgreSQL; Next.js, TypeScript, MapLibre GL JS, OpenStreetMap, a simple chart library; Docker Compose; pytest; GitHub Actions. All version selections should be verified against current compatibility and captured in lockfiles. A custom, unit-tested split-conformal implementation is enough; MAPIE optional as a cross-check.
+
+## 3. Mandatory human gates (Codex MUST stop here)
+
+| Gate | When | Human intervention / decision | Codex prepares before asking |
+|---|---|---|---|
+| **H0 — Data access & route** | Immediately after initial source audit | Select/approve first MBTA route(s), approve API account/key registration if needed, confirm permissible data source/access terms and any manual download required | Source links, endpoint test plan, candidate route coverage and exact blockers |
+| **H1 — Data feasibility** | Pilot authorization recorded. Review sustained pilot evidence before model development or broader collection. | Approve the live trigger, horizon, feature set, arrival definition and maturity rule, and whether data support model development. | Pilot sample and denominators, as-of checks, V3–LAMP comparison, live-trigger baseline and proposed chronological windows |
+| **H2 — Model/reliability acceptance** | After offline LightGBM + conformal prototype | Review quality vs schedule baseline, interval coverage/width, and go/no-go for live serving; approve revised feature/horizon limits if necessary | Chronological evaluation with sample counts, leakage checks, charts, test commands |
+| **H3 — Ground truth / monitoring acceptance** | After validation worker is built | Review ambiguous/missing-label rules and alert behavior; approve whether resulting metrics are credible enough for public display | Audit samples, matching statistics, tests for duplicate/late/out-of-order arrivals, limitations |
+| **H4 — Cloud/credentials/publication** | Before provisioning or deploying ANY public resource | Choose host/domain/cost cap, approve any cost/billing and public exposure, insert secrets yourself in host settings; approve data retention/privacy decisions | Deployment options/cost estimate, secret inventory, `.env.example`, security checklist |
+| **H5 — Retraining/deployment policy** | Before enabling scheduled promotion to production | Approve promotion thresholds and whether deploy is automatic after gates or requires manual approval; provision CI secrets and scheduled workflow permissions | Challenger-vs-production scorecard, rollback method, tested deployment workflow |
+| **H6 — Final release signoff** | Before publishing final portfolio-facing claims or marking complete | Approve demo URL, results, README/resume claims and known limitations | Working demo, reproducible tests, honest metrics, deployment/operations runbook |
+
+**Additional stop conditions:** Any real-money expense, use of a new commercial service, login/2FA/CAPTCHA, API key or consent workflow, changes to authorization/license terms, public deployment, high-impact data deletion, changing finalized contributions, or inability to produce leakage-free training data requires explicit human action/approval. Codex can draft instructions, scripts, or a safe migration plan but must not presume authorization.
+
+## 4. Milestones and tasks
+
+Treat 4–6 part-time weeks as a planning estimate. The model start date depends on observed collection yield, label maturity, and coverage across service days. Track milestone completion here and keep supporting evidence in the linked reports.
+
+### Milestone 0A — Source audit and initial Route 1 feasibility
+
+- [x] Audit official sources, verify dated LAMP downloads and keyless live endpoints, and compare candidate routes.
+- [x] Record H0 approval for Route 1 and the pilot data access described in the feasibility report.
+- [x] Audit seven service days of Route 1 stop events against archived timetables. Document as-of availability, trip-stop identity, missingness, and the prospective arrival candidate.
+- [x] Measure schedule and training-offset baselines on a chronological historical replay. Document the hindsight eligibility issue and keep those results separate from the future live-trigger benchmark.
+- [x] Record H1 approval for a limited live collection pilot and demonstrate one delayed match. The overnight pilot produced one eligible schedule-based prediction and no live accuracy estimate.
+- [x] Record evidence in [data_feasibility.md](data_feasibility.md).
+
+### Milestone 0B — Sustained collection and training readiness
+
+- [ ] Use the [approved pilot settings and commands](data_feasibility.md#approved-live-pilot). Verify bounded polling, complete-or-explicitly-incomplete responses, and recovery across collection runs before depending on unattended capture. The existing collector reads the first page of stop events. Use exact trip-stop checks to follow up pending labels when possible, and retain raw logs locally.
+- [ ] Collect across both directions, weekday peak and off-peak service, and a weekend. Report candidate counts and rejection reasons, actual trip and service-day counts, and collection gaps. Retain observations and availability timestamps under the pilot's existing local scope. Track unique trips and targets alongside poll and observation counts, and deduplicate repeated target keys across runs for the first-decision benchmark.
+- [ ] Measure V3 arrival first-seen lag, match and ambiguity rates, and agreement against LAMP on exactly matched trip-stops from partitions covering the pilot. Keep incomplete collection and immature labels visible in the denominators.
+- [ ] Freeze the pilot replay rules before scoring. On receipt-stamped data, apply the same live eligibility at each decision time and compare the timetable baseline on mature rows. Report MAE and label denominators by direction, service window, and supported horizon bin. Count later-discovered already-arrived cases as live eligibility errors. Separate the exploratory pilot from the later model test window.
+- [ ] Use observed eligible trips and mature labels per day to propose collection duration and disjoint train, optional tuning, calibration, and final test windows. **Stop at H1 before expanding the approved scope or starting model development.** Ask for approval of the feature set, trigger and horizon, label and maturity definition, and readiness criteria. If the data falls short, present the measured bottleneck and the smallest viable change.
+
+### Milestone 1 — Offline model and conformal layer
+
+- [ ] Define a shared as-of feature contract and replay it from stored observations. Preserve source time, receipt time, schedule version, and decision time. Reject future or stale inputs by the same rules offline and online.
+- [ ] Freeze chronological windows by service day and keep each trip instance wholly within one window. Ensure labels are mature and available at each fit cutoff. Fit preprocessing and LightGBM on training data and reserve tuning, calibration, and final test data for their designated uses.
+- [ ] Compare LightGBM with the schedule baseline on identical eligible rows. Predeclare the evaluation criteria and horizon bins before revealing final-test outcomes. Report MAE, dates, counts of predictions and unique trips, and eligibility and label attrition.
+- [x] Implement [split-conformal interval math](../transitpulse/conformal.py) and test quantile rank, ties, small samples, missing and nonfinite values, JSON round trips, and ordered bounds with synthetic inputs. Use `ceil((n + 1) * 0.80)` (one-indexed), reject an out-of-range rank, and clip the point estimate and lower bound at zero.
+- [ ] Fit the conformal radius on absolute residuals from the separate calibration window using the frozen serving model.
+- [ ] Evaluate coverage and width on the untouched final test window, overall and by supported horizon bins. Record model and calibrator versions, feature schema, data and code provenance, and limits of nominal coverage in MLflow and the model card. [Split conformal reference](https://arxiv.org/abs/2107.07511)
+- [ ] **Stop at H2** for offline model and interval acceptance before wiring the model into live serving.
+
+### Milestone 2 — Local prediction API and durable evidence
+
+- [ ] Add PostgreSQL migrations for observations, arrivals, predictions, evaluations, and model runs. Run the collector with bounded requests, retry/backoff, deduplication, and freshness checks. Keep this work local through deployment approval.
+- [ ] Reuse the shared feature contract and load the accepted model/calibrator pair. Return unavailable status without numeric predictions when prerequisites fail. Provide health/readiness and use the route, stop, vehicle, and ETA contracts below.
+- [ ] Generate predictions from collector-driven decision events so serving traffic does not determine the evaluation cohort. Persist immutable evidence and exact artifact versions before returning the prediction. Give each decision a stable ID so retries deduplicate while later decisions for the same trip-stop remain distinct. Serve the latest fresh record through the ETA endpoint.
+- [ ] Verify migrations, restart behavior, reproducible feature construction, deduplication, missing/stale inputs, and recorded prediction-to-response parity using local Docker Compose and fixtures.
+
+### Milestone 3 — Continuous validation and monitoring
+
+- [ ] Ingest delayed arrival events with first-seen time and provenance. Match by service date, route, trip, direction, stop sequence and stop ID, checking vehicle identity where needed. Require a later arrival event and treat conflicting matches as ambiguous.
+- [ ] Define when pending labels mature to missing. Run the evaluation worker independently of serving. Make replay idempotent and preserve both the prior evaluation and correction when a late observation changes the outcome.
+- [ ] Report rolling MAE, coverage, width, label lag, prediction and unique-trip counts, and status counts. State metric denominators and track unresolved labels against the mature eligible cohort. Expose individual prediction-to-arrival evidence through the audit endpoint.
+- [ ] Verify duplicates, late and out-of-order observations, incomplete source data, after-midnight service, impossible ordering, and ambiguity. Base basic alerts on a documented window and minimum distinct-trip count. Account for trip dependence if reporting statistical uncertainty.
+- [ ] **Stop at H3** for approval of matching rules, auditability, and public display of metrics.
+
+### Milestone 4 — Local rider app and dashboard
+
+- [ ] Build a one-route Next.js rider flow with the MapLibre map, direction and stop selection, available vehicles, ETA and interval, freshness, and explicit unavailable states. Document tile terms and attribution.
+- [ ] Render the approved reliability metrics and show coverage and width alongside counts and unresolved labels. Keep replay visibly labeled and separate from live results.
+- [ ] Verify one local flow from recorded vehicle and timetable inputs through API, map, delayed arrival matching, and the dashboard. Include an unavailable ETA, pending label, and later match in the replay.
+
+### Milestone 5 — Weekly retraining and release preparation
+
+- [ ] Package the training, calibration, and evaluation steps as a reproducible local job. Select training data as of the run cutoff and compare the challenger and serving versions on the same later mature evaluation rows. Keep versions and splits traceable.
+- [ ] Add minimal CI and a dry-run GitHub Actions retraining workflow for the project's repository. Exercise accepted, rejected, and insufficient-data outcomes. Keep the serving model/calibrator pair pinned when a run fails or falls short, and prove rollback of an accepted pair.
+- [ ] Prepare the promotion scorecard, deployment options, costs, retention policy, secret inventory, `.env.example`, and runbook. Draft the schedule and promotion workflow so it can be tested without changing production.
+- [ ] **Stop at H4** before provisioning or deploying any public resource. **Stop at H5** before enabling scheduled production promotion. Record each approval separately.
+
+### Milestone 6 — Authorized deployment and release evidence
+
+- [ ] After H4, deploy within the approved host, public exposure, and budget. The user provisions secrets through the approved secret store. Enable scheduled promotion only after H5.
+- [ ] Run real end-to-end checks, including freshness, unavailable states, restart, persistence, and later matching. Report genuine holdout and available production metrics with dates, counts, and missingness.
+- [ ] Demonstrate both engineering contributions and finish the reproducible quickstart, architecture diagram, provenance, limitations, rollback and operations runbook.
+- [ ] **Stop at H6** before publishing final portfolio-facing claims or marking the project complete.
+
+## 5. Evaluation methodology and safeguards
+
+- **Target:** remaining seconds until a verified downstream stop arrival. Record prediction time, service date, vehicle/trip/stop, target horizon and actual arrival separately.
+- **Time splits:** chronological windows, with no feature leakage and no reuse of final-test outcomes to tune the model or intervals. Keep related observations from the same trip together where required.
+- **Model metrics:** MAE and optionally p90 absolute error; report schedule benchmark on identical eligible rows.
+- **Conformal metrics:** nominal 80% coverage, *empirical* coverage, interval width, sample count and horizon subgroup results. Mention that exchangeability may be violated, so nominal guarantee is not assured on shifted transit data.
+- **Validation metrics:** outcome-matching rate, unresolved/ambiguous count, evaluation latency (actual event to completed evaluation), and label provenance.
+- **Alert logic:** define rolling window and minimum eligible samples; use a minimum distinct-trip count and a documented threshold. If using uncertainty estimates, account for dependence across repeated predictions.
+- **Honest reporting:** Never claim that calibration improves point MAE; it primarily provides uncertainty. Missing labels can bias observed coverage; report missingness.
+
+## 6. Example API and data contracts (provisional; change only with documented rationale)
+
+```text
+GET /health
+GET /routes
+GET /routes/{route_id}/stops
+GET /vehicles?route_id=...
+GET /eta?route_id=...&trip_id=...&stop_id=...
+GET /metrics/reliability?route_id=...&window=7d
+GET /predictions/{prediction_id}/audit
+```
+
+Example ETA response shape (synthetic values):
+
+```json
+{
+  "route_id": "66",
+  "trip_id": "example-trip",
+  "stop_id": "example-stop",
+  "predicted_at": "2026-11-11T13:00:00Z",
+  "predicted_eta_seconds": 420,
+  "interval_lower_seconds": 300,
+  "interval_upper_seconds": 660,
+  "nominal_coverage": 0.80,
+  "model_version": "v1",
+  "calibrator_version": "v1",
+  "input_freshness_seconds": 15,
+  "status": "prediction_available"
+}
+```
+
+Return an explicit status with no numeric ETA or interval when prerequisites fail. Resolve the request to one active service-date, trip, direction and stop sequence before serving an ETA. Include the persisted prediction ID for the audit link. Avoid storing personally identifiable rider data; retain only transit events and operational metadata needed for this project.
+
+## 7. Human interaction protocol (show this verbatim at gates)
+
+```text
+HUMAN GATE <ID>: <name>
+Why this is blocking: ...
+What Codex completed: ...
+Evidence: <paths + test commands + results>
+I need you to: <one or more specific actions or choices>
+Recommended choice: ...
+If you approve, I will next: ...
+```
+
+If data or access is not feasible, provide options and a recommended smallest-scope fallback instead of guessing or proceeding with fabricated data. When a task can proceed locally without affecting the decision, Codex may do safe preparatory work, but must not cross the gate.
+
+## 8. Definition of done
+
+- [ ] At least one supported route with verified, leakage-free training and serving features.
+- [ ] Public rider app with actual model-produced ETA and 80% interval, or explicitly unavailable when live input is insufficient.
+- [ ] Tested conformal implementation and genuine held-out coverage/width results.
+- [ ] Persisted prediction trail + correct delayed-arrival matching with ambiguous cases exposed.
+- [ ] Engineering dashboard with genuine reliability metrics, sample counts and basic alerts.
+- [ ] Weekly challenger evaluation that safely rejects failures and retains production model.
+- [ ] Reproducible setup, tests, documented assumptions, secure secret handling, deployment authorization and approved final demo.
