@@ -2,7 +2,7 @@
 
 TransitPulse is an MBTA Route 1 project for bus arrival estimates, prediction intervals, and delayed validation against observed arrivals.
 
-The historical schedule audit and two bounded live pilot runs are complete. The split-conformal interval component has synthetic test coverage. LightGBM training and real-data interval evaluation await the Route 1 data-readiness review.
+The timetable-only LightGBM prototype has completed its offline evaluation. See the [model card](docs/route1_model_card.md) for results and reproduction commands.
 
 ## Run locally
 

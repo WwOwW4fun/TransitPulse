@@ -81,7 +81,7 @@ def schedule(data_dir, day):
     return version, published, directions, stops
 
 
-def audit_day(data_dir, day):
+def audit_day(data_dir, day, *, horizon_bounds=(60, 900)):
     version, published, directions, stops = schedule(data_dir, day)
     events = read(data_dir, day.strftime("%Y%m%d"), EVENT_COLUMNS, [("route_id", "=", ROUTE)])
     if any(event["service_date"] != day for event in events):
@@ -121,7 +121,7 @@ def audit_day(data_dir, day):
             if published > decision_at:
                 raise ValueError(f"{day}: feed published after replay decision time")
             horizon = int((scheduled_at - decision_at).total_seconds())
-            if not 60 <= horizon <= 900:
+            if not horizon_bounds[0] <= horizon <= horizon_bounds[1]:
                 counts["outside_scheduled_horizon"] += 1
                 continue
 

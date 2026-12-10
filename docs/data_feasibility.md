@@ -151,6 +151,69 @@ Reconstructing the 295 window exclusions from the logged receipt times gave 255 
 
 A two-minute targeted follow-up matched one more prediction, leaving two pending. The four matched schedule ETAs had a mean absolute error of 64.5 seconds. All six predictions passed the as-of and schedule key checks. The matched sample is too small to estimate live accuracy, and the available December 6 LAMP partition was published before the run. [December 6 LAMP partition](https://performancedata.mbta.com/lamp/bus_vehicle_events/20261206.parquet)
 
+The December 7 refresh of that partition covered all four Sunday matches. LAMP and V3 differed by 0, 7, 0, and 6 seconds on those exact trip-stop and vehicle matches. For the two pending V3 targets, LAMP subsequently supplied one raw arrival at 15:21:06 EST, after the follow-up window, and one derived-only arrival. Neither is counted as a V3 match.
+
+### Weekday pilot comparison
+
+For the December 7 capture, run the approved collector for 30 minutes, check unresolved live predictions with trip-filtered V3 results, and compare the two eligibility rules in a local replay. The replay uses each vehicle response's receipt time as the decision time. Both rules require revenue service, a source observation no older than 45 seconds, a schedule received by that time, an exact current and target stop match, and no target arrival already seen. The timetable rule also requires 60–360 scheduled seconds remaining. The exploratory progress rule requires the feed to show the vehicle approaching a stop (`IN_TRANSIT_TO` or `INCOMING_AT`), and uses no timetable cutoff. Compare unique first decisions by trip-stop and vehicle. Count later-discovered arrivals at or before the replay decision as eligibility errors. Keep unmatched outcomes pending when collection ends.
+
+The Monday run covered 16:22:42–16:52:42 EST. It completed 120 polls with no request errors, captured 1,671 observations across 20 revenue trips (11 in direction 0 and nine in direction 1), and saw 241 distinct V3 arrival keys. The largest vehicle snapshot gap was 20.7 seconds. The collector read the first page of Route 1 stop events. A spot check confirmed further pages were available. The targeted follow-up queried the trips for 18 unresolved keys across both rules for two minutes, found arrivals for nine keys, and had no request or pagination errors.
+
+| Rule | Unique targets | Trips | Matched | Pending | Had already arrived |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Timetable window | 83 | 13 | 82 | 1 | 0 |
+| Vehicle progress, replay only | 135 | 16 | 111 | 9 | 15 |
+
+The timetable replay reproduced all 83 live target keys. At the capture cutoff it had 75 matches and eight pending. After follow-up, the matched schedule baseline MAE was 144 seconds and the median time between arrival and first receipt was 22 seconds. Direction 0 matched 37 of 38 targets (118 s MAE), and direction 1 matched 45 of 45 (165 s MAE). Scheduled horizons from one to under three minutes matched 24 of 25 (58 s MAE), and three to six minutes matched 58 of 58 (179 s MAE). These scores cover the matched rows from a single collection window.
+
+Of 831 live timetable-window exclusions, the receipt-time reconstruction found 602 with more than six minutes remaining, 206 whose scheduled time had passed, and 23 with less than a minute remaining. The progress rule found more matches, with 15 already-arrived errors among its 135 candidate targets and zero conflicting timestamps observed. The local raw log is `data/route1-pilot-20261207T212242Z.jsonl`, alongside the `-arrival-checks.json` and `-replay.json` evidence. The December 7 LAMP object checked after collection was published at 14:33 EST, before this capture, so its labels cannot yet be cross-checked for this window. [December 7 LAMP partition](https://performancedata.mbta.com/lamp/bus_vehicle_events/20261207.parquet)
+
+The December 8 refresh included a unique raw LAMP arrival for all 82 of Monday's V3-matched timetable targets. The timestamps were identical for 59 targets and differed by at most eight seconds. All 111 progress-replay matches also had a unique raw LAMP arrival, with 77 exact timestamps and a maximum difference of 11 seconds. The rules share some targets.
+
+### Tuesday midday pilot
+
+On December 8 from 13:38:03 to 14:08:03 EST, the same collector recorded 1,025 vehicle observations across 13 revenue trips and 207 distinct V3 arrival keys. It completed 114 polls. One read timed out and collection resumed after a 105-second snapshot gap. The live collector issued 46 timetable predictions, with 37 matches, seven pending, and two already-arrived events at cutoff. The two-minute trip-filtered follow-up found arrivals for seven of 15 unresolved keys across the three cohorts below, with no request or pagination errors.
+
+| Rule | Targets | Trips | Matched | Pending | Already arrived |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Live timetable | 46 | 8 | 42 | 2 | 2 |
+| Timetable replay | 45 | 8 | 42 | 2 | 1 |
+| Vehicle progress replay | 99 | 12 | 87 | 6 | 6 |
+
+The extra live target used a schedule fetched between the vehicle receipt and the live decision. The replay required the schedule to be available at vehicle receipt. Of 698 live window exclusions, the receipt-time reconstruction found 352 with more than six minutes remaining, 312 whose scheduled arrival had passed, and 34 with less than one minute remaining. The two already-arrived live labels occurred roughly one and two seconds before their decisions and were received afterward.
+
+Across the 42 live matches, the timetable had a mean absolute error of 128 seconds and a median label receipt lag of 23 seconds. Direction 0 matched 13 of 14 targets (95 s MAE), and direction 1 matched 29 of 32 (143 s MAE). Scheduled horizons from one to under three minutes matched 23 of 24 (68 s MAE), and three to six minutes matched 19 of 22 (201 s MAE). These are matched-only pilot results. The December 8 LAMP partition available after collection was published at 09:24 EST, before the run. Raw, follow-up, and replay evidence is local under `data/route1-pilot-20261208T183803Z*`. [December 8 LAMP partition](https://performancedata.mbta.com/lamp/bus_vehicle_events/20261208.parquet)
+
+The December 8 evening refresh included a unique raw LAMP arrival for all 42 of Tuesday midday's V3-matched timetable targets. The timestamps were identical for 26 and differed by at most six seconds. All 87 progress-replay matches also had exact-key LAMP arrivals, with 62 identical timestamps and a maximum difference of six seconds.
+
+### Tuesday evening pilot
+
+On December 8 from 20:17:50 to 20:47:50 EST, the collector completed 120 polls with no request errors. It recorded 703 vehicle observations across eight trips (four per direction) and 194 distinct V3 arrival keys. The largest snapshot gap was 15.1 seconds. The live timetable issued 31 predictions. Twenty-nine matched by the cutoff, and the two-minute trip-filtered follow-up matched one more. Across both replay rules, follow-up found arrivals for three of nine unresolved keys with no request or pagination errors.
+
+| Rule | Targets | Trips | Matched | Pending | Already arrived |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Timetable, live and replay | 31 | 5 | 30 | 1 | 0 |
+| Vehicle progress replay | 86 | 7 | 75 | 5 | 6 |
+
+The timetable replay reproduced all 31 live target keys. The matched live timetable MAE was 112 seconds, and the median arrival receipt lag was 23 seconds. Direction 0 matched 13 of 13 (154 s MAE), and direction 1 matched 17 of 18 (80 s MAE). Scheduled horizons from one to under three minutes matched 15 of 15 (62 s MAE), and three to six minutes matched 15 of 16 (163 s MAE).
+
+Of 439 live window exclusions, the receipt-time reconstruction found 376 whose scheduled arrival had passed, 42 with more than six minutes remaining, and 21 with less than one minute remaining. The progress replay yielded 45 more matches with six already-arrived targets. The latest available December 8 LAMP partition ended before the evening capture. Raw, follow-up, and replay evidence is local under `data/route1-pilot-20261209T011750Z*`.
+
+The December 9 LAMP refresh included a unique raw arrival for all 30 of Tuesday evening's V3-matched timetable targets. Seventeen timestamps were identical and the largest difference was 11 seconds. All 75 progress-replay matches also had exact-key LAMP arrivals, with 49 identical timestamps and a maximum difference of 11 seconds.
+
+### Wednesday afternoon pilot
+
+On December 9 from 14:21:15 to 14:51:15 EST, the collector completed 108 polls and logged 804 vehicle observations across 11 trips (seven in direction 0 and four in direction 1) and 193 distinct V3 arrival keys. Two requests timed out. The largest snapshot gap was 204 seconds, and collection resumed within the same window. The live timetable issued 38 predictions. Thirty-two matched by the cutoff, and two more matched during follow-up. Across both replay rules, the two-minute trip-filtered follow-up returned arrivals for four of 13 unresolved keys with no request or pagination errors.
+
+| Rule | Targets | Trips | Matched | Pending | Already arrived |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Timetable, live and replay | 38 | 6 | 34 | 4 | 0 |
+| Vehicle progress replay | 85 | 10 | 72 | 8 | 5 |
+
+The timetable replay reproduced all 38 live target keys. The matched live timetable MAE was 117 seconds, and the median arrival receipt lag was 24 seconds. Direction 0 matched 11 of 13 (95 s MAE), and direction 1 matched 23 of 25 (128 s MAE). Scheduled horizons from one to under three minutes matched 17 of 19 (55 s MAE), and three to six minutes matched 17 of 19 (180 s MAE).
+
+Of 485 live window exclusions, the receipt-time reconstruction found 391 whose scheduled arrival had passed, 74 with more than six minutes remaining, and 20 with less than one minute remaining. The progress replay produced 38 more matches, with five already-arrived targets. The December 9 LAMP object checked after collection was published at 13:54 EST, before the run. Raw, follow-up, and replay evidence is local under `data/route1-pilot-20261209T192115Z*`. [December 9 LAMP partition](https://performancedata.mbta.com/lamp/bus_vehicle_events/20261209.parquet)
+
 ### Readiness review status
 
-The two runs yielded seven predictions across both directions, with five later arrival matches and two pending at the last check. Their 493 combined timetable-window exclusions included 383 observations whose scheduled arrival had already passed. Only one matched prediction has a documented V3–LAMP comparison. Weekday coverage, a measured label maturity cutoff, and enough eligible trips for disjoint chronological windows remain open. Continue the bounded pilot under its existing settings and bring those results to H1 before fitting LightGBM.
+The six captures yielded 205 unique live timetable predictions across 37 trip instances, with 193 later V3 matches across 34 trips, ten pending, and two already-arrived errors. LAMP corroborated all 159 live matches through December 8, with a maximum timestamp difference of 11 seconds. The pilot covers weekend, weekday midday, afternoon, and evening service. Morning coverage, a measured label maturity cutoff, and enough service days for disjoint chronological windows remain open for live-progress model training. H1 approved a separate timetable-only offline benchmark. [Offline model card](route1_model_card.md)

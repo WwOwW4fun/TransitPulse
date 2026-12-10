@@ -1,6 +1,6 @@
 # TransitPulse — Codex Implementation Plan and Human Checkpoints
 
-**Status (December 6, 2026):** Route 1 approved at H0. H1 authorized the limited live collection pilot. Two short runs are recorded, and the conformal interval math is implemented and tested on synthetic inputs. LightGBM training awaits the H1 readiness review.
+**Status (December 9, 2026)** — H0 approved Route 1. H1 approved the timetable trigger and timetable-only offline modeling. The [offline benchmark](route1_model_card.md) is ready for H2 review. The [live pilot](data_feasibility.md#readiness-review-status) continues under its existing scope.
 
 **Target:** 4–6 weeks part-time, initially one MBTA bus route, optionally expand to 2–3 if data permits.
 
@@ -104,12 +104,17 @@ Treat 4–6 part-time weeks as a planning estimate. The model start date depends
 
 ### Milestone 1 — Offline model and conformal layer
 
-- [ ] Define a shared as-of feature contract and replay it from stored observations. Preserve source time, receipt time, schedule version, and decision time. Reject future or stale inputs by the same rules offline and online.
-- [ ] Freeze chronological windows by service day and keep each trip instance wholly within one window. Ensure labels are mature and available at each fit cutoff. Fit preprocessing and LightGBM on training data and reserve tuning, calibration, and final test data for their designated uses.
-- [ ] Compare LightGBM with the schedule baseline on identical eligible rows. Predeclare the evaluation criteria and horizon bins before revealing final-test outcomes. Report MAE, dates, counts of predictions and unique trips, and eligibility and label attrition.
+For the approved historical prototype, retain the next-stop timetable horizon of 60–360 seconds and use the published upstream scheduled departure as the replay decision. Verify feed publication before each decision. Use scheduled remaining seconds, target stop sequence, direction, local decision time, and weekend indicator as model inputs. Use raw LAMP GTFS arrivals as labels. Separate November 16–22 for training, November 23–24 for calibration, and December 1–4 for final testing. Freeze the model configuration before opening the final labels. Use no tuning window for this baseline experiment.
+
+Reuse the historical audit to build rows and count attrition. Fit and save LightGBM, calibrate the existing 80% interval on later dates, and then evaluate both on the final dates. Compare raw schedule and training-median-adjusted schedule MAE on identical rows. Report coverage, mean interval width, and label exclusions, with scheduled horizon bins 60–179 and 180–360 seconds. H2 reviews whether the model beats both point baselines and whether the observed coverage and width are acceptable. Track the run in local MLflow and summarize its evidence in the model card.
+
+- [x] Implement the [as-of timetable feature contract](../transitpulse/timetable.py) and enforce published schedule availability in replay.
+- [ ] Verify shared live feature parity with stored source and receipt timestamps and document live label maturity.
+- [x] Freeze chronological service-day windows and fit LightGBM on earlier archived data. Keep calibration and final test dates separate and read the final labels after freezing both artifacts. The archive provides event time and the local run records fit time. Original receipt times remain unavailable.
+- [x] Compare LightGBM and both schedule baselines on the same test rows. Report dates, sample and trip counts, MAE, and attrition in the [model card](route1_model_card.md).
 - [x] Implement [split-conformal interval math](../transitpulse/conformal.py) and test quantile rank, ties, small samples, missing and nonfinite values, JSON round trips, and ordered bounds with synthetic inputs. Use `ceil((n + 1) * 0.80)` (one-indexed), reject an out-of-range rank, and clip the point estimate and lower bound at zero.
-- [ ] Fit the conformal radius on absolute residuals from the separate calibration window using the frozen serving model.
-- [ ] Evaluate coverage and width on the untouched final test window, overall and by supported horizon bins. Record model and calibrator versions, feature schema, data and code provenance, and limits of nominal coverage in MLflow and the model card. [Split conformal reference](https://arxiv.org/abs/2107.07511)
+- [x] Fit the conformal radius on absolute residuals from the separate calibration window using the frozen offline model.
+- [x] Evaluate coverage and width on final test dates, overall and by scheduled horizon. Record artifact versions, feature schema, and data and code hashes in local MLflow and summarize the results in the [model card](route1_model_card.md). [Split conformal reference](https://arxiv.org/abs/2107.07511)
 - [ ] **Stop at H2** for offline model and interval acceptance before wiring the model into live serving.
 
 ### Milestone 2 — Local prediction API and durable evidence
