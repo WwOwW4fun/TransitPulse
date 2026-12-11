@@ -82,6 +82,10 @@ def collect(minutes, path):
                 continue
 
             counts["polls"] += 1
+            if (stop_feed.get("links") or {}).get("next"):
+                counts["incomplete_stop_event_polls"] += 1
+                record("stop_events_incomplete", received_at=event_receipt,
+                       rows_received=len(stop_feed["data"]))
             for row in stop_feed["data"]:
                 fields = row["attributes"]
                 if not fields["arrived"] or fields["revenue"] != "REVENUE":
@@ -113,8 +117,11 @@ def collect(minutes, path):
                     counts["schedule_errors"] += 1
                     record("schedule_error", received_at=now(), error=str(error))
                     continue
-                if response["links"].get("next"):
-                    raise RuntimeError("Schedule response exceeded one page")
+                if (response.get("links") or {}).get("next"):
+                    counts["incomplete_schedule_responses"] += 1
+                    record("schedule_incomplete", received_at=schedule_receipt,
+                           service_date=day, rows_received=len(response["data"]))
+                    continue
                 by_trip = defaultdict(dict)
                 for row in response["data"]:
                     by_trip[related(row, "trip")][row["attributes"]["stop_sequence"]] = row

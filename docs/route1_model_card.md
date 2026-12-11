@@ -38,4 +38,4 @@ The original artifacts are under `data/route1-offline-v1/`. The metrics JSON rec
 
 ## H2 decision
 
-The point model is ready for offline review. Hold live serving for this model and interval pair. The current interval missed the coverage target, and the replay has yet to establish live feature parity and outcome maturity.
+On December 11, 2026, the project owner accepted the Route 1 LightGBM point model as the offline baseline and held live serving. The nominal 80% interval achieved 73.5% coverage, and live feature parity and label maturity remain open. Wiring an approved model and calibrator into serving requires a later H2 go-ahead.

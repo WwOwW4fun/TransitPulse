@@ -1,6 +1,6 @@
 # TransitPulse — Codex Implementation Plan and Human Checkpoints
 
-**Status (December 9, 2026)** — H0 approved Route 1. H1 approved the timetable trigger and timetable-only offline modeling. The [offline benchmark](route1_model_card.md) is ready for H2 review. The [live pilot](data_feasibility.md#readiness-review-status) continues under its existing scope.
+**Status (December 11, 2026)** — H0 approved Route 1. H1 approved the timetable trigger and timetable-only offline modeling. At H2, the project owner accepted the [offline baseline](route1_model_card.md#h2-decision) and held live serving. The [live pilot](data_feasibility.md#readiness-review-status) continues under its existing scope.
 
 **Target:** 4–6 weeks part-time, initially one MBTA bus route, optionally expand to 2–3 if data permits.
 
@@ -85,7 +85,7 @@ Preferred MVP process layout: 1 API process, 1 continuously running collector, 1
 
 Treat 4–6 part-time weeks as a planning estimate. The model start date depends on observed collection yield, label maturity, and coverage across service days. Track milestone completion here and keep supporting evidence in the linked reports.
 
-### Milestone 0A — Source audit and initial Route 1 feasibility
+### Milestone 0A — Source audit and initial Route 1 feasibility (complete)
 
 - [x] Audit official sources, verify dated LAMP downloads and keyless live endpoints, and compare candidate routes.
 - [x] Record H0 approval for Route 1 and the pilot data access described in the feasibility report.
@@ -94,7 +94,15 @@ Treat 4–6 part-time weeks as a planning estimate. The model start date depends
 - [x] Record H1 approval for a limited live collection pilot and demonstrate one delayed match. The overnight pilot produced one eligible schedule-based prediction and no live accuracy estimate.
 - [x] Record evidence in [data_feasibility.md](data_feasibility.md).
 
-### Milestone 0B — Sustained collection and training readiness
+### Milestone 0B — Sustained collection and training readiness (in progress)
+
+Current execution plan for the morning pilot: make incomplete responses visible in the collector log without increasing request volume, then use local fixtures to verify that collection continues and retries incomplete schedules. Run the morning capture within the existing authorization and bring the combined evidence to H1. H2 still gates model integration into live serving.
+
+Test delayed-arrival matching through the collector using synthetic polls with a later arrival, a duplicate, a conflicting event, an already-arrived event, and a missing exact-key match. Check the saved outcomes and receipt lag.
+
+- [x] Run the initial set of six live captures across weekday midday, afternoon, evening, and weekend service. Record 205 unique timetable predictions, 193 later V3 matches, and 159 exact-key LAMP corroborations through December 8. [Pilot results](data_feasibility.md#readiness-review-status)
+- [x] Use a [local fixture](../tests/test_route1_pilot.py) to verify that the collector records incomplete responses and retries the schedule on the next poll.
+- [x] Verify [delayed-arrival matching with synthetic polls](../tests/test_route1_pilot.py), including exact vehicle identity, duplicate receipt, conflicting timestamps, and invalid event ordering.
 
 - [ ] Use the [approved pilot settings and commands](data_feasibility.md#approved-live-pilot). Verify bounded polling, complete-or-explicitly-incomplete responses, and recovery across collection runs before depending on unattended capture. The existing collector reads the first page of stop events. Use exact trip-stop checks to follow up pending labels when possible, and retain raw logs locally.
 - [ ] Collect across both directions, weekday peak and off-peak service, and a weekend. Report candidate counts and rejection reasons, actual trip and service-day counts, and collection gaps. Retain observations and availability timestamps under the pilot's existing local scope. Track unique trips and targets alongside poll and observation counts, and deduplicate repeated target keys across runs for the first-decision benchmark.
@@ -115,7 +123,8 @@ Reuse the historical audit to build rows and count attrition. Fit and save Light
 - [x] Implement [split-conformal interval math](../transitpulse/conformal.py) and test quantile rank, ties, small samples, missing and nonfinite values, JSON round trips, and ordered bounds with synthetic inputs. Use `ceil((n + 1) * 0.80)` (one-indexed), reject an out-of-range rank, and clip the point estimate and lower bound at zero.
 - [x] Fit the conformal radius on absolute residuals from the separate calibration window using the frozen offline model.
 - [x] Evaluate coverage and width on final test dates, overall and by scheduled horizon. Record artifact versions, feature schema, and data and code hashes in local MLflow and summarize the results in the [model card](route1_model_card.md). [Split conformal reference](https://arxiv.org/abs/2107.07511)
-- [ ] **Stop at H2** for offline model and interval acceptance before wiring the model into live serving.
+- [x] Record the December 11 H2 decision to accept the offline point-model baseline and hold live serving. [Model card](route1_model_card.md#h2-decision)
+- [ ] Obtain an explicit H2 go-ahead for the model and intervals before wiring them into live serving.
 
 ### Milestone 2 — Local prediction API and durable evidence
 
