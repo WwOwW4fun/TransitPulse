@@ -1,6 +1,6 @@
 # TransitPulse — Codex Implementation Plan and Human Checkpoints
 
-**Status (December 11, 2026)** — H0 approved Route 1. H1 approved the timetable trigger and timetable-only offline modeling. At H2, the project owner accepted the [offline baseline](route1_model_card.md#h2-decision) and held live serving. The [live pilot](data_feasibility.md#readiness-review-status) continues under its existing scope.
+**Status (December 22, 2026)** — H0 approved Route 1. H1 approved the timetable trigger and timetable-only offline modeling. The [morning pilot and its LAMP cross-check](data_feasibility.md#monday-morning-pilot) are complete, and H1 approved the local Route 1 timetable-only replay MVP and deferred live-training readiness. At H2, the project owner accepted the [offline baseline](route1_model_card.md#h2-decision) and held live serving.
 
 **Target:** 4–6 weeks part-time, initially one MBTA bus route, optionally expand to 2–3 if data permits.
 
@@ -103,12 +103,16 @@ Test delayed-arrival matching through the collector using synthetic polls with a
 - [x] Run the initial set of six live captures across weekday midday, afternoon, evening, and weekend service. Record 205 unique timetable predictions, 193 later V3 matches, and 159 exact-key LAMP corroborations through December 8. [Pilot results](data_feasibility.md#readiness-review-status)
 - [x] Use a [local fixture](../tests/test_route1_pilot.py) to verify that the collector records incomplete responses and retries the schedule on the next poll.
 - [x] Verify [delayed-arrival matching with synthetic polls](../tests/test_route1_pilot.py), including exact vehicle identity, duplicate receipt, conflicting timestamps, and invalid event ordering.
+- [x] Capture [weekday-morning service](data_feasibility.md#monday-morning-pilot) in both directions and follow up pending trip-stops. Record 18 predictions, 14 later V3 matches, and four pending outcomes.
+- [x] Cross-check all 14 weekday-morning V3 matches against the refreshed LAMP archive. The maximum timestamp difference was six seconds. [Pilot results](data_feasibility.md#monday-morning-pilot)
 
 - [ ] Use the [approved pilot settings and commands](data_feasibility.md#approved-live-pilot). Verify bounded polling, complete-or-explicitly-incomplete responses, and recovery across collection runs before depending on unattended capture. The existing collector reads the first page of stop events. Use exact trip-stop checks to follow up pending labels when possible, and retain raw logs locally.
 - [ ] Collect across both directions, weekday peak and off-peak service, and a weekend. Report candidate counts and rejection reasons, actual trip and service-day counts, and collection gaps. Retain observations and availability timestamps under the pilot's existing local scope. Track unique trips and targets alongside poll and observation counts, and deduplicate repeated target keys across runs for the first-decision benchmark.
 - [ ] Measure V3 arrival first-seen lag, match and ambiguity rates, and agreement against LAMP on exactly matched trip-stops from partitions covering the pilot. Keep incomplete collection and immature labels visible in the denominators.
 - [ ] Freeze the pilot replay rules before scoring. On receipt-stamped data, apply the same live eligibility at each decision time and compare the timetable baseline on mature rows. Report MAE and label denominators by direction, service window, and supported horizon bin. Count later-discovered already-arrived cases as live eligibility errors. Separate the exploratory pilot from the later model test window.
 - [ ] Use observed eligible trips and mature labels per day to propose collection duration and disjoint train, optional tuning, calibration, and final test windows. **Stop at H1 before expanding the approved scope or starting model development.** Ask for approval of the feature set, trigger and horizon, label and maturity definition, and readiness criteria. If the data falls short, present the measured bottleneck and the smallest viable change.
+
+The approved [five- and ten-minute checks](data_feasibility.md#december-22-prospective-arrival-checks) found nine and ten matches respectively across 11 targets. Keep unresolved labels pending and cross-check the December 22 archive when it covers the capture. H1 live-training readiness remains open.
 
 ### Milestone 1 — Offline model and conformal layer
 
@@ -127,6 +131,15 @@ Reuse the historical audit to build rows and count attrition. Fit and save Light
 - [ ] Obtain an explicit H2 go-ahead for the model and intervals before wiring them into live serving.
 
 ### Milestone 2 — Local prediction API and durable evidence
+
+Local MVP execution plan: expose saved timetable decisions and discovery endpoints on loopback, verify responses against PostgreSQL, and label each response as replay. H1 defers the maturity cutoff and live training windows. H2 holds live model serving.
+
+December 22 execution plan: migrate a local database, replay recorded pilot decisions and later arrivals, and verify retry and late-label behavior. H1 approved bounded Route 1 trip-stop checks at five and ten minutes after scheduled arrival. Live training and model serving remain on hold.
+
+- [x] Serve recorded timetable ETAs from PostgreSQL over loopback with route, stop, vehicle and readiness endpoints. Verify the HTTP ETA against its source record and handle missing, stale and ambiguous targets. [Local API](../README.md#local-timetable-eta-api)
+- [x] Create the local PostgreSQL schema for raw observations, predictions, arrivals, model-run metadata and evaluation history. [Migrations](../db/001_pilot.sql) · [Model runs](../db/002_model_runs.sql)
+- [x] Replay the first seven captures and follow-ups with the [local importer](../scripts/replay_pilot.py). A database restart and repeat import preserved all 223 decisions and their 207 matched, 14 pending and two already-arrived outcomes.
+- [x] Verify that repeated decisions for a trip-stop stay distinct, a late arrival revises a pending evaluation, a later conflict creates an ambiguous revision, and changed source evidence rolls back. [PostgreSQL fixture test](../tests/test_replay_db.py)
 
 - [ ] Add PostgreSQL migrations for observations, arrivals, predictions, evaluations, and model runs. Run the collector with bounded requests, retry/backoff, deduplication, and freshness checks. Keep this work local through deployment approval.
 - [ ] Reuse the shared feature contract and load the accepted model/calibrator pair. Return unavailable status without numeric predictions when prerequisites fail. Provide health/readiness and use the route, stop, vehicle, and ETA contracts below.

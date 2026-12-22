@@ -1,6 +1,6 @@
 # TransitPulse Milestone 0 — Data feasibility
 
-**Status as of December 6, 2026:** H0 approved for Route 1. H1 approved for the live data collection pilot.
+**Status as of December 22, 2026** — H0 approved Route 1. The approved live pilot completed its weekday-morning capture and the LAMP cross-check. The H1 live-data readiness review remains open.
 
 ## Source audit on December 5, 2026 (Eastern time)
 
@@ -214,8 +214,41 @@ The timetable replay reproduced all 38 live target keys. The matched live timeta
 
 Of 485 live window exclusions, the receipt-time reconstruction found 391 whose scheduled arrival had passed, 74 with more than six minutes remaining, and 20 with less than one minute remaining. The progress replay produced 38 more matches, with five already-arrived targets. The December 9 LAMP object checked after collection was published at 13:54 EST, before the run. Raw, follow-up, and replay evidence is local under `data/route1-pilot-20261209T192115Z*`. [December 9 LAMP partition](https://performancedata.mbta.com/lamp/bus_vehicle_events/20261209.parquet)
 
+The December 14 refresh of the December 9 partition supplied a unique raw arrival for all 34 later V3 matches from this capture. Twenty-one timestamps agreed exactly and the largest difference was 23 seconds. The refreshed archive supplied a later arrival for three of the four targets still pending in V3. Those three remain outside the V3 match and receipt-lag denominators.
+
+### Monday morning pilot
+
+On December 14, the collector ran from 09:16:20 to 09:46:20 EST. All 120 polls returned, and all 120 stop-event responses indicated more pages beyond the first. The largest gap between Route 1 vehicle receipts was 15.3 seconds. The run included 1,226 vehicle observations across 19 revenue trips, with nine in direction 0 and ten in direction 1. The collector rejected 921 observations outside the timetable horizon and 141 with a stale or missing position. It issued 18 timetable predictions across seven trips.
+
+Ten predictions matched by the cutoff. Eight trip-filtered follow-up polls found exact arrivals for four of the eight pending predictions, with no request errors or pagination. Four remain pending, including one that had already been open for about 29 minutes at the original cutoff. The observed outcomes included zero ambiguous or already-arrived cases.
+
+| Slice | Predictions | Later matches | Pending | Timetable MAE on matches |
+| --- | ---: | ---: | ---: | ---: |
+| All | 18 | 14 | 4 | 54.1 s |
+| Direction 0 | 9 | 7 | 2 | 65.3 s |
+| Direction 1 | 9 | 7 | 2 | 43.0 s |
+| Scheduled 60 to under 180 seconds | 12 | 10 | 2 | 52.0 s |
+| Scheduled 180 to 360 seconds | 6 | 4 | 2 | 59.5 s |
+
+Median arrival-to-first-receipt lag was 23.6 seconds across the 14 matches, with a maximum of 29.5 seconds. A replay using vehicle receipt time and only schedules and arrivals available by that time selected all 18 of the same trip-stop and vehicle keys. Each logged prediction had source and receipt times in the expected order. The December 22 LAMP refresh corroborated all 14 V3 matches by exact service date, trip, direction, stop sequence, stop ID and vehicle. Nine timestamps agreed exactly and the largest difference was six seconds. The partition supplied no exact-key raw arrival for the four pending predictions. The raw capture and targeted follow-up are under `data/route1-pilot-20261214T141619Z*`. [December 14 LAMP partition](https://performancedata.mbta.com/lamp/bus_vehicle_events/20261214.parquet)
+
 ### Readiness review status
 
-The six captures yielded 205 unique live timetable predictions across 37 trip instances, with 193 later V3 matches across 34 trips, ten pending, and two already-arrived errors. LAMP corroborated all 159 live matches through December 8, with a maximum timestamp difference of 11 seconds. The pilot covers weekend, weekday midday, afternoon, and evening service. Morning coverage, a measured label maturity cutoff, and enough service days for disjoint chronological windows remain open for live-progress model training. H1 approved a separate timetable-only offline benchmark. [Offline model card](route1_model_card.md)
+The first seven captures yielded 223 unique live timetable predictions across 44 trip instances on six service days. After targeted follow-up, 207 matched a later V3 arrival, 14 remained pending in V3, and two were already-arrived errors. The receipt-time replay reproduced 222 of the 223 target keys across captures and selected no extra keys. LAMP corroborated all 207 V3 matches, with a maximum timestamp difference of 23 seconds. The pilot now covers weekday morning, midday, afternoon, evening, and weekend service.
 
-At the original collection cutoffs, before targeted follow-up, the six raw logs contained 176 matches, 27 pending predictions, and two unusable event times. For the 176 matches, first receipt followed the observed arrival by a median of 22.4 seconds, a 90th percentile of 30.9 seconds, and a maximum of 204.1 seconds. Targeted follow-up found 17 additional matches. The lag figures cover arrivals seen during collection. A maturity cutoff also needs evidence on how long initially pending predictions take to resolve.
+At the original collection cutoffs, before targeted follow-up, the first six raw logs contained 176 matches, 27 pending predictions, and two unusable event times. For the 176 matches, first receipt followed the observed arrival by a median of 22.4 seconds, a 90th percentile of 30.9 seconds, and a maximum of 204.1 seconds. Targeted follow-up found 17 additional matches. The lag figures cover arrivals seen during collection. A maturity cutoff also needs evidence on how long initially pending predictions take to resolve.
+
+Of 134 predictions made early enough for collection to continue at least five minutes past scheduled arrival, 129 had a V3 match by that point, one matched later, two were already-arrived errors, and two remained pending. One later match was first seen more than 10 minutes past schedule. Treat a five-minute check as a follow-up opportunity and keep unresolved labels pending when polling is incomplete. The pilot supports continued testing of the timetable trigger. A label maturity cutoff and fresh, disjoint service-day windows for live-progress model development remain open for H1.
+
+### December 22 prospective arrival checks
+
+An eight-minute Route 1 capture from 14:55 to 15:03 EST produced 11 timetable predictions across five trips. Seven matched during collection. All 32 route-wide stop-event polls indicated additional pages. Each target then received one trip-filtered request at five minutes and one at ten minutes past scheduled arrival. All 22 responses were complete, and all requests began within 1.3 seconds of their due times.
+
+| Checkpoint | Later arrivals matched | Pending |
+| --- | ---: | ---: |
+| Five minutes | 9 | 2 |
+| Ten minutes | 10 | 1 |
+
+For the additional match, V3 eventually reported an arrival timestamp 14.3 seconds before the five-minute response was received. The exact event was absent from that response and present at ten minutes. Keep the last target pending. This small sample supports a second check and leaves a general maturity cutoff open. The December 22 LAMP partition available after the checks was last modified at 13:29 EST, before collection. The local evidence is under `data/route1-pilot-20261222T195500Z*`. [LAMP partition](https://performancedata.mbta.com/lamp/bus_vehicle_events/20261222.parquet)
+
+The local PostgreSQL replay now covers eight captures and 234 decisions, with 217 later V3 matches, 15 pending and two already-arrived errors.

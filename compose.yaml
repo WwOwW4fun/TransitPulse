@@ -1,0 +1,17 @@
+services:
+  db:
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    network_mode: none
+    command: ["postgres", "-c", "listen_addresses="]
+    environment:
+      POSTGRES_DB: transitpulse
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes:
+      - pilot_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "transitpulse"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+volumes:
+  pilot_db:
