@@ -130,7 +130,7 @@ Reuse the historical audit to build rows and count attrition. Fit and save Light
 - [x] Record the December 11 H2 decision to accept the offline point-model baseline and hold live serving. [Model card](route1_model_card.md#h2-decision)
 - [ ] Obtain an explicit H2 go-ahead for the model and intervals before wiring them into live serving.
 
-### Milestone 2 — Local prediction API and durable evidence
+### Milestone 2 — Local prediction API and durable evidence (local replay MVP complete)
 
 Local MVP execution plan: expose saved timetable decisions and discovery endpoints on loopback, verify responses against PostgreSQL, and label each response as replay. H1 defers the maturity cutoff and live training windows. H2 holds live model serving.
 
@@ -141,30 +141,36 @@ December 22 execution plan: migrate a local database, replay recorded pilot deci
 - [x] Replay the first seven captures and follow-ups with the [local importer](../scripts/replay_pilot.py). A database restart and repeat import preserved all 223 decisions and their 207 matched, 14 pending and two already-arrived outcomes.
 - [x] Verify that repeated decisions for a trip-stop stay distinct, a late arrival revises a pending evaluation, a later conflict creates an ambiguous revision, and changed source evidence rolls back. [PostgreSQL fixture test](../tests/test_replay_db.py)
 
-- [ ] Add PostgreSQL migrations for observations, arrivals, predictions, evaluations, and model runs. Run the collector with bounded requests, retry/backoff, deduplication, and freshness checks. Keep this work local through deployment approval.
-- [ ] Reuse the shared feature contract and load the accepted model/calibrator pair. Return unavailable status without numeric predictions when prerequisites fail. Provide health/readiness and use the route, stop, vehicle, and ETA contracts below.
-- [ ] Generate predictions from collector-driven decision events so serving traffic does not determine the evaluation cohort. Persist immutable evidence and exact artifact versions before returning the prediction. Give each decision a stable ID so retries deduplicate while later decisions for the same trip-stop remain distinct. Serve the latest fresh record through the ETA endpoint.
-- [ ] Verify migrations, restart behavior, reproducible feature construction, deduplication, missing/stale inputs, and recorded prediction-to-response parity using local Docker Compose and fixtures.
+- [x] Verify bounded collector requests, backoff and recovery, deduplication, and position freshness. The [collector fixtures](../tests/test_route1_pilot.py) cover timeout recovery and incomplete responses.
+- [x] Reconstruct scheduled remaining time with the shared timetable feature function. The replay API requires schedule and vehicle evidence available at decision time and suppresses invalid, missing, stale or ambiguous ETAs.
+- [x] Use recorded collector decisions as the evaluation cohort. PostgreSQL preserves the timetable version and immutable source reference. Repeated requests read the stored decision, and distinct decisions for the same target retain separate IDs.
+- [x] Verify the local migrations, restart and replay behavior. On December 24, all 18 tests passed with PostgreSQL enabled, including latest-decision selection and response parity for repeated trip-stops. An HTTP sweep across all 234 recorded targets returned 234 ETAs matching the stored seconds, version and source-record ID.
+- [ ] **Deferred under H2:** Load a model/calibrator pair and serve fresh model predictions when explicitly approved. The approved replay scope evaluates freshness at the historical decision time.
 
 ### Milestone 3 — Continuous validation and monitoring
 
-- [ ] Ingest delayed arrival events with first-seen time and provenance. Match by service date, route, trip, direction, stop sequence and stop ID, checking vehicle identity where needed. Require a later arrival event and treat conflicting matches as ambiguous.
-- [ ] Define when pending labels mature to missing. Run the evaluation worker independently of serving. Make replay idempotent and preserve both the prior evaluation and correction when a late observation changes the outcome.
-- [ ] Report rolling MAE, coverage, width, label lag, prediction and unique-trip counts, and status counts. State metric denominators and track unresolved labels against the mature eligible cohort. Expose individual prediction-to-arrival evidence through the audit endpoint.
-- [ ] Verify duplicates, late and out-of-order observations, incomplete source data, after-midnight service, impossible ordering, and ambiguity. Base basic alerts on a documented window and minimum distinct-trip count. Account for trip dependence if reporting statistical uncertainty.
-- [ ] **Stop at H3** for approval of matching rules, auditability, and public display of metrics.
+Execution plan: snapshot receipt-time evaluation revisions during local replay, expose windowed timetable error and individual evidence, then test alert and matching behavior before H3. H1 defers automatic label expiry. H2 holds model serving.
 
-### Milestone 4 — Local rider app and dashboard
+- [x] Refresh the PostgreSQL validation history during atomic replay imports, independently of HTTP reads. Match exact Route 1 identities, preserve receipt-time revisions and expose source records via the audit endpoint.
+- [x] Implement the approved timetable MVP policy: leave unresolved arrivals pending. Automatic expiry and a mature-label denominator are deferred under H1.
+- [x] Expose windowed replay MAE, receipt lag, status and unique-trip counts. Interval metrics are null with zero interval samples. [Monitoring contract](../README.md#local-validation-review)
+- [x] Verify retries, late and out-of-order evidence, after-midnight service, incomplete feeds, invalid ordering, ambiguity, historical cutoff queries and alert boundaries. All 16 tests passed with PostgreSQL enabled.
+- H3 review evidence: the 30-day replay contains 234 predictions on 49 trips, including 217 matched on 45 trips, 15 pending and two already-arrived errors. Matched MAE was 122.7 seconds and mean receipt lag was 28.8 seconds. The seven-day window has ten matches across five trips, below the proposed alert minimum.
+- [x] December 24: H3 approved exact later-arrival matching, visible unresolved counts, timetable replay labeling, and a local alert for matched MAE strictly above 210 seconds with at least ten distinct matched trips.
 
-- [ ] Build a one-route Next.js rider flow with the MapLibre map, direction and stop selection, available vehicles, ETA and interval, freshness, and explicit unavailable states. Document tile terms and attribution.
-- [ ] Render the approved reliability metrics and show coverage and width alongside counts and unresolved labels. Keep replay visibly labeled and separate from live results.
-- [ ] Verify one local flow from recorded vehicle and timetable inputs through API, map, delayed arrival matching, and the dashboard. Include an unavailable ETA, pending label, and later match in the replay.
+### Milestone 4 — Local rider app and dashboard (replay MVP complete)
+
+- [x] Display recorded Route 1 bus positions, direction, stop, decision timestamp, timetable ETA and observation age in the local Next.js rider map. Missing decisions show unavailable.
+- [x] Show H3-approved windowed metrics, outcome counts, interval availability and the 210-second alert in a separate engineering dashboard.
+- [x] Verify 234 recorded decisions with corresponding vehicle positions. Browser checks exercised a 353-second ETA with pending then matched history, an unavailable stop, and both the 30-day dashboard and seven-day insufficient-trips state. PostgreSQL-enabled tests passed (18). [Local replay UI](../README.md#local-replay-ui)
 
 ### Milestone 5 — Weekly retraining and release preparation
 
-- [ ] Package the training, calibration, and evaluation steps as a reproducible local job. Select training data as of the run cutoff and compare the challenger and serving versions on the same later mature evaluation rows. Keep versions and splits traceable.
-- [ ] Add minimal CI and a dry-run GitHub Actions retraining workflow for the project's repository. Exercise accepted, rejected, and insufficient-data outcomes. Keep the serving model/calibrator pair pinned when a run fails or falls short, and prove rollback of an accepted pair.
-- [ ] Prepare the promotion scorecard, deployment options, costs, retention policy, secret inventory, `.env.example`, and runbook. Draft the schedule and promotion workflow so it can be tested without changing production.
+Local execution plan: exercise weekly candidate training, calibration, paired scoring and rollback with synthetic receipt-stamped data. Prepare read-only CI and a hosting decision brief. Stop at H4 before provisioning.
+
+- [x] Exercise the local training, calibration and evaluation job with cutoff-filtered synthetic labels and separate chronological windows. Compare frozen reference and challenger pairs on identical evaluation rows. [Job](../scripts/retraining_dry_run.py)
+- [x] Prepare minimal replay CI and a manual synthetic retraining workflow with a weekly schedule draft. Verify accept, reject, insufficient-data, failure retention and rollback in isolated local artifacts. [Workflow](../.github/workflows/local-replay.yml)
+- [x] Prepare the synthetic scorecard, hosting alternatives and estimated costs, secret inventory, retention proposal and release runbook. [H4 decision brief](release_runbook.md)
 - [ ] **Stop at H4** before provisioning or deploying any public resource. **Stop at H5** before enabling scheduled production promotion. Record each approval separately.
 
 ### Milestone 6 — Authorized deployment and release evidence

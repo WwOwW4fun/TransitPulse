@@ -1,14 +1,20 @@
 """Serve recorded Route 1 timetable decisions on localhost."""
 import argparse
+from datetime import datetime
 import json
 import subprocess
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 from scripts.replay_pilot import PSQL
+from scripts.validation_api import audit, reliability
+from transitpulse.timetable import timetable_features
 
 SELECT_DECISIONS = """
 SELECT p.target, p.predicted_at, p.scheduled_arrival, p.version, p.source, p.record_number,
+       e.body->>'schedule_received_at' AS schedule_received_at,
+       e.body->>'vehicle_received_at' AS vehicle_received_at,
+       e.body->>'vehicle_observed_at' AS vehicle_observed_at,
        e.body->'scheduled_eta_seconds' AS predicted_eta_seconds,
        extract(epoch FROM p.predicted_at - (e.body->>'vehicle_observed_at')::timestamptz)
            AS input_freshness_seconds
@@ -26,6 +32,20 @@ def query(sql, **params):
 
 
 def respond(path, params):
+    if path == "/metrics/reliability":
+        return reliability(params, query)
+    if path.startswith("/predictions/") and path.endswith("/audit"):
+        return audit(path[len("/predictions/"):-len("/audit")], query)
+    if path == "/replay/decisions":
+        rows = query("""
+            SELECT p.target, p.predicted_at, p.source || ':' || p.record_number AS id,
+                   o.body->'position'->'position' AS position
+            FROM transitpulse.predictions p JOIN transitpulse.evidence e USING(source,record_number)
+            LEFT JOIN transitpulse.evidence o ON o.source=p.source AND o.body->>'kind'='vehicle'
+                AND o.body->>'received_at'=e.body->>'vehicle_received_at'
+                AND o.body->'position'->'vehicle'->>'id'=p.target->>5
+            ORDER BY p.predicted_at DESC,p.record_number DESC""")
+        return 200, {"decisions": rows}
     if path == "/health":
         return 200, {"status": "ok"}
     if path == "/ready":
@@ -51,6 +71,9 @@ def respond(path, params):
         if name in params:
             filters.append(f"target->>{index} = :'{name}'")
             values[name] = params[name]
+    if "prediction_id" in params:
+        filters.append("p.source || ':' || p.record_number = :'prediction_id'")
+        values["prediction_id"] = params["prediction_id"]
     sql = SELECT_DECISIONS + " WHERE " + " AND ".join(filters)
     rows = query("SELECT DISTINCT ON (target) * FROM (" + sql +
                  ") decisions ORDER BY target, predicted_at DESC LIMIT 2", **values)
@@ -63,6 +86,18 @@ def respond(path, params):
     if age is None or not 0 <= age <= 45 or row["predicted_eta_seconds"] is None:
         return 200, {"status": "unavailable"}
     day, trip, direction, sequence, stop, vehicle = row.pop("target")
+    try:
+        decision = datetime.fromisoformat(row["predicted_at"])
+        schedule_seen = datetime.fromisoformat(row["schedule_received_at"])
+        vehicle_seen = datetime.fromisoformat(row["vehicle_received_at"])
+        observed = datetime.fromisoformat(row["vehicle_observed_at"])
+        # Receipt establishes the timetable was available by this instant.
+        features = timetable_features(decision, datetime.fromisoformat(row["scheduled_arrival"]),
+                                      schedule_seen, sequence, direction)
+        if not observed <= vehicle_seen <= decision or features[0] != row["predicted_eta_seconds"]:
+            return 200, {"status": "unavailable"}
+    except (TypeError, ValueError):
+        return 200, {"status": "unavailable"}
     source, number = row.pop("source"), row.pop("record_number")
     return 200, dict(row, status="prediction_available", route_id="1", trip_id=trip,
                      service_date=day, direction_id=direction, stop_sequence=sequence,

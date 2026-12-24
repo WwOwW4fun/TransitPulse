@@ -131,3 +131,19 @@ class Route1PilotTest(unittest.TestCase):
         self.assertEqual(counts["incomplete_schedule_responses"], 1)
         self.assertEqual(counts["missing_schedule"], 1)
         self.assertEqual(counts["polls"], 2)
+
+    def test_poll_timeout_backs_off_then_recovers(self):
+        receipt = datetime(2026, 12, 11, 13, tzinfo=UTC)
+        responses = [TimeoutError(), ({"entity": []}, receipt, None), ({"data": []}, receipt, None)]
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "pilot.jsonl"
+            with (
+                patch.object(route1_pilot.time, "monotonic", side_effect=[0, 0, 0, 0, 60, 60, 60, 75]),
+                patch.object(route1_pilot.time, "sleep") as sleep,
+                patch.object(route1_pilot, "fetch", side_effect=responses),
+                redirect_stdout(StringIO()),
+            ):
+                route1_pilot.collect(1.25, path)
+            summary = json.loads(path.read_text().splitlines()[-1])
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [60, 15])
+        self.assertEqual(summary["counts"], {"poll_errors": 1, "polls": 1})

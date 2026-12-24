@@ -1,0 +1,7 @@
+'use client';
+import {useState} from 'react';
+import {useApi,stamp} from '../shared';
+export default function Dashboard(){
+ const [w,W]=useState('30d');const {value:v,error}=useApi('/metrics/reliability?route_id=1&window='+w);
+ return <><small>ROUTE 1 · TIMETABLE REPLAY</small><h1>Engineering dashboard</h1><label>Replay window<select value={w} onChange={e=>W(e.target.value)}>{['1d','7d','30d'].map(k=><option key={k}>{k}</option>)}</select></label>{!v?<p>{error?'Replay metrics unavailable':'Loading…'}</p>:<><p>Through {stamp(v.as_of)}</p><div className="cards">{[['Mean absolute error',v.mae_seconds==null?'Unavailable':v.mae_seconds.toFixed(1)+' s'],['Matched predictions',v.matched+' / '+v.predictions],['Matched trips',v.matched_trips+' / '+v.trips],['Mean receipt lag',v.mean_receipt_lag_seconds==null?'Unavailable':v.mean_receipt_lag_seconds.toFixed(1)+' s']].map(([k,n])=><section key={k}><small>{k}</small><h2>{n}</h2></section>)}</div><section><h2>Reliability alert · {({ok:'Within threshold',insufficient_trips:'Insufficient trips',high_mae:'High error'})[v.alert]}</h2><p>Flags average error above 3 min 30 s across at least 10 distinct matched trips.</p>{['matched','pending','ambiguous','invalid_event_time','already_arrived'].map(s=><p key={s}>{s.replaceAll('_',' ')}　<strong>{v.statuses[s]||0}</strong></p>)}<p>Interval coverage and mean width unavailable · {v.interval_count} interval samples</p></section></>}</>;
+}

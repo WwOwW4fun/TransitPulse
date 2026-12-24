@@ -30,3 +30,6 @@ BEGIN
         RAISE EXCEPTION 'Conflicting timetable for an existing prediction decision';
     END IF;
 END $$;
+
+-- Commit validation revisions with their input batch. API readers see a complete snapshot.
+REFRESH MATERIALIZED VIEW CONCURRENTLY validation_history;

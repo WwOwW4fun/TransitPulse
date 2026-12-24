@@ -41,3 +41,17 @@ curl 'http://127.0.0.1:8000/eta?route_id=1&trip_id=80383746&stop_id=1'
 ```
 
 This example uses the December 22 capture. The ETA is the timetable estimate in seconds **at the recorded decision time**. The endpoint returns the latest stored decision for the selected target. If multiple targets match, narrow the request with `service_date`, `direction_id`, `stop_sequence`, or `vehicle_id`. Each available ETA includes its source filename and record number in `prediction_id`.
+
+## Local validation review
+
+Run the local API, then request `/metrics/reliability?route_id=1&window=7d` or `/predictions/{prediction_id}/audit`. The audit includes the original decision, arrival/check records with source filenames and record numbers, and each evaluation revision. Audit evidence is retrospective.
+
+Monitoring accepts 1d, 7d (default) or 30d, ending at the latest recorded replay time or an explicit offset-aware `as_of` timestamp. The cohort includes predictions after the start and through the end, scored using arrivals received by the end. MAE and mean receipt lag use matched predictions only. Trips are distinct service-date/trip/direction combinations. Unresolved counts include pending, ambiguous and invalid-time records. Already-arrived targets are counted separately. Timetable estimates have zero interval samples.
+
+The H3-approved local alert flags matched MAE above 210 seconds once the chosen window contains at least ten distinct matched trips. Smaller samples return `insufficient_trips`.
+
+## Local replay UI
+
+Run `python3 -m scripts.eta_api --port 8002` with the replay database available. In `web/`, run `npm ci && npm run build && npm start`. Open [the rider map](http://127.0.0.1:3000/) or [the engineering dashboard](http://127.0.0.1:3000/dashboard). Bus positions are recorded observations at decision time. The static stop names and route lines come from the MBTA V3 Route 1 stops and shapes endpoints retrieved December 24, 2026. MapLibre requests visible OpenStreetMap raster tiles in the browser with attribution. [Tile usage policy](https://operations.osmfoundation.org/policies/tiles/)
+
+The [local release rehearsal](docs/release_runbook.md) covers synthetic candidate evaluation, rollback and the H4 hosting decision.
